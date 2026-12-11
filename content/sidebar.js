@@ -864,12 +864,13 @@
     return (pageEvidence + evidence).slice(0, 3000);
   }
 
-  function appendMarkdown(doc, parent, value, openPdfReference = null, paperContext = null, openDiagramPreview = null) {
+  function appendMarkdown(doc, parent, value, openPdfReference = null, paperContext = null, openDiagramPreview = null, copyFormula = null) {
     Markdown.appendMarkdown(doc, parent, value, {
       openTarget: (target, label) => openMarkdownTarget(target, label, openPdfReference),
       openPdfReference: paperContext?.attachmentID ? openPdfReference : null,
       resolveLink: (target, label) => resolvePaperLink(target, paperContext, label),
       openDiagramPreview,
+      copyFormula,
     });
   }
 
@@ -934,6 +935,7 @@
       this.body.replaceChildren();
       const root = create(doc, "section", "zcs-shell");
       root.setAttribute("aria-label", "Codex");
+      root.style.setProperty("--zcs-chat-font-size", `${this.manager.getChatFontSize()}px`);
 
       const topbar = create(doc, "header", "zcs-topbar");
       const headerNewButton = createL10n(doc, "button", "zcs-icon-button", "zotero-codex-new-chat-button", null);
@@ -1200,6 +1202,8 @@
       status.setAttribute("role", "alert");
       const statusText = create(doc, "span", "zcs-status-text");
       status.append(statusText);
+      const formulaCopyStatus = create(doc, "div", "zcs-toast zcs-formula-copy-status");
+      formulaCopyStatus.setAttribute("role", "status");
 
       const resizeHandles = ["top", "bottom"].map(edge => {
         const handle = create(doc, "div", `zcs-resize-handle zcs-resize-handle-${edge}`);
@@ -1215,9 +1219,12 @@
         return handle;
       });
 
+      const quoteSelectionButton = createL10n(doc, "button", "zcs-quote-selection", "zotero-codex-quote-selection", "Quote selected text");
+      quoteSelectionButton.type = "button";
+      quoteSelectionButton.hidden = true;
       const waitingArea = create(doc, "div", "zcs-waiting-area");
       waitingArea.hidden = true;
-      chatView.append(transcript, requestArea, waitingArea, composer, quickControls);
+      chatView.append(transcript, requestArea, waitingArea, quoteSelectionButton, composer, quickControls);
       workspace.append(chatView);
       root.append(
         resizeHandles[0],
@@ -1229,6 +1236,7 @@
         modelPopover,
         permissionsCard,
         status,
+        formulaCopyStatus,
         resizeHandles[1],
       );
       this.body.append(root);
@@ -1253,6 +1261,7 @@
         refreshButton,
         status,
         statusText,
+        formulaCopyStatus,
         resizeHandles,
         contextPopover,
         contextAddButton,
@@ -1261,6 +1270,7 @@
         selections,
         attachments,
         transcript,
+        quoteSelectionButton,
         requestArea,
         composer,
         editBanner,
@@ -1380,6 +1390,8 @@
           void this.addImageFiles(files);
         },
         sendOrStop: () => this.running ? void this.stop() : void this.send(),
+        captureReplySelection: () => this.captureReplySelection(),
+        quoteReplySelection: () => this.quoteReplySelection(),
         resizeStart: (event) => this.startShellResize(event),
         resizeMove: (event) => this.moveShellResize(event),
         resizeEnd: (event) => this.finishShellResize(event),
@@ -1437,6 +1449,9 @@
       imageOption.addEventListener("click", this.handlers.chooseImages);
       generateImageOption.addEventListener("click", this.handlers.chooseImageGeneration);
       sendButton.addEventListener("click", this.handlers.sendOrStop);
+      transcript.addEventListener("mouseup", this.handlers.captureReplySelection);
+      transcript.addEventListener("keyup", this.handlers.captureReplySelection);
+      quoteSelectionButton.addEventListener("click", this.handlers.quoteReplySelection);
       networkAccess.addEventListener("change", this.handlers.permissionChange);
       for (const handle of resizeHandles) {
         handle.addEventListener("pointerdown", this.handlers.resizeStart);
@@ -3229,6 +3244,8 @@
     }
 
     renderTranscript(entries, { preserveScroll = false } = {}) {
+      this.replySelection = null;
+      if (this.elements.quoteSelectionButton) this.elements.quoteSelectionButton.hidden = true;
       const transcript = this.elements.transcript;
       const messages = Protocol.groupTranscriptEntries(entries);
       const latestUserIndex = messages.findLastIndex?.((entry) => entry.role === "user")
@@ -3304,6 +3321,8 @@
     }
 
     renderEmpty(title, copy, { busy = false } = {}) {
+      this.replySelection = null;
+      if (this.elements.quoteSelectionButton) this.elements.quoteSelectionButton.hidden = true;
       this.disposeInteractiveViews();
       const transcript = this.elements.transcript;
       transcript.replaceChildren();
@@ -3685,7 +3704,8 @@
           ? (reference, attachmentID) => this.openPdfReference(reference, attachmentID)
           : null,
         entry.role === "assistant" ? this.context : null,
-        (source, opener) => this.openDiagramPreview(source, opener));
+        (source, opener) => this.openDiagramPreview(source, opener),
+        entry.role === "assistant" ? (latex) => this.copyReplyFormula(latex) : null);
       const body = create(this.doc, "div", "zcs-message-body");
       if (entry.role === "user" && entry.selections?.length) {
         const selections = create(this.doc, "div", "zcs-message-selections");
@@ -3865,7 +3885,8 @@
         content.replaceChildren();
         appendMarkdown(this.doc, content, this.streamingText,
           (reference, attachmentID) => this.openPdfReference(reference, attachmentID),
-          this.context, (source, opener) => this.openDiagramPreview(source, opener));
+          this.context, (source, opener) => this.openDiagramPreview(source, opener),
+          this.streamingPhase === "commentary" ? null : (latex) => this.copyReplyFormula(latex));
         this.transcriptEntries.get(this.streamingNode).entry.text = this.streamingText;
       }
     }
@@ -4451,10 +4472,59 @@
       this.renderRequests();
     }
 
+    async copyReplyFormula(latex) {
+      const copied = await copyMessageText(this.doc, latex);
+      if (this.destroyed) return;
+      const status = this.elements.formulaCopyStatus;
+      setLocalizedText(status, copied ? "zotero-codex-formula-copied" : "zotero-codex-formula-copy-failed",
+        copied ? "Formula copied" : "Could not copy formula");
+      status.dataset.visible = "true";
+      global.clearTimeout(this.formulaCopyTimer);
+      this.formulaCopyTimer = global.setTimeout(() => {
+        delete status.dataset.visible;
+        setPlainText(status, "");
+      }, 1800);
+    }
+
+    captureReplySelection() {
+      const selection = this.doc.getSelection?.();
+      const anchor = selection?.anchorNode;
+      const element = anchor?.nodeType === 1 ? anchor : anchor?.parentElement;
+      const article = element?.closest?.(".zcs-message.zcs-assistant");
+      const content = article?.querySelector(".zcs-message-content");
+      const text = String(selection?.toString() || "").trim();
+      if (!selection || selection.isCollapsed || !text || !content ||
+          !this.elements.transcript.contains(article) || !content.contains(anchor) ||
+          !content.contains(selection.focusNode)) {
+        this.replySelection = null;
+        this.elements.quoteSelectionButton.hidden = true;
+        return;
+      }
+      this.replySelection = { text, content, article, threadID: this.threadID, contextEpoch: this.contextEpoch };
+      this.elements.quoteSelectionButton.hidden = false;
+    }
+
+    quoteReplySelection() {
+      const selection = this.replySelection;
+      this.replySelection = null;
+      this.elements.quoteSelectionButton.hidden = true;
+      if (!selection || !selection.content.isConnected ||
+          !this.elements.transcript.contains(selection.article) ||
+          selection.threadID !== this.threadID || selection.contextEpoch !== this.contextEpoch) return;
+      const input = this.elements.input;
+      const quote = selection.text.replace(/\r\n?/gu, "\n").split("\n").map(line => "> " + line).join("\n");
+      input.value = input.value + (input.value.trim() ? "\n\n" : "") + quote + "\n\n";
+      input.focus();
+      input.setSelectionRange?.(input.value.length, input.value.length);
+      this.resizeComposer();
+      this.updateComposerState();
+    }
+
     destroy() {
       if (this.destroyed) return;
       this.disposeInteractiveViews();
       this.destroyed = true;
+      global.clearTimeout(this.formulaCopyTimer);
       if (this.transientStatusTimer != null) global.clearTimeout(this.transientStatusTimer);
       this.transientStatusTimer = null;
       this.closeImagePreview?.();
@@ -4487,6 +4557,9 @@
       e.imageOption.removeEventListener("click", this.handlers.chooseImages);
       e.generateImageOption.removeEventListener("click", this.handlers.chooseImageGeneration);
       e.sendButton.removeEventListener("click", this.handlers.sendOrStop);
+      e.transcript.removeEventListener("mouseup", this.handlers.captureReplySelection);
+      e.transcript.removeEventListener("keyup", this.handlers.captureReplySelection);
+      e.quoteSelectionButton.removeEventListener("click", this.handlers.quoteReplySelection);
       e.permissionInputs.networkAccess.removeEventListener("change", this.handlers.permissionChange);
       for (const handle of e.resizeHandles) {
         handle.removeEventListener("pointerdown", this.handlers.resizeStart);
@@ -4902,6 +4975,20 @@
       for (const view of this.views.values()) {
         modules.Localization.refresh(view.body);
         view.updateThreadHeader();
+      }
+    }
+
+    getChatFontSize() {
+      const size = Number(this.getPreference("chatFontSize"));
+      return Number.isInteger(size) && size >= 11 && size <= 24 ? size : 13;
+    }
+
+    setChatFontSize(size) {
+      if (!Number.isInteger(size) || size < 11 || size > 24) return;
+      this.setPreference("chatFontSize", size);
+      for (const view of this.views.values()) {
+        view.elements.root.style.setProperty("--zcs-chat-font-size", `${size}px`);
+        view.resizeComposer();
       }
     }
 

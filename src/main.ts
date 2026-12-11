@@ -103,6 +103,8 @@ var ZoteroCodexPlugin: ZoteroCodexPluginObject = {
         read: () => modules.RuntimeSettings!.read(name => this.getPreference(name)),
         language: () => modules.Localization!.selected(),
         setLanguage: (value) => this.sidebar!.setLanguage(value),
+        readChatFontSize: () => this.sidebar!.getChatFontSize(),
+        saveChatFontSize: (size) => this.sidebar!.setChatFontSize(size),
         readInterfaceToggle: (key) => this.getPreference(key) === true,
         saveInterfaceToggle: (key, enabled) => {
           if (key === "rememberReaderSidebarScroll") this.sidebar!.setRememberReaderSidebarScroll(enabled);

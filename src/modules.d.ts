@@ -43,6 +43,8 @@ interface PreferencesApi {
   read(): RuntimeSettingsValues;
   language(): string;
   setLanguage(value: string): void;
+  readChatFontSize(): number;
+  saveChatFontSize(size: number): void;
   readInterfaceToggle(key: InterfaceToggle): boolean;
   saveInterfaceToggle(key: InterfaceToggle, enabled: boolean): void;
   busy(): boolean;
@@ -80,6 +82,8 @@ interface SidebarInstance {
   views: Map<unknown, SidebarViewState>;
   init(id: string): void;
   setLanguage(value: string): void;
+  getChatFontSize(): number;
+  setChatFontSize(size: number): void;
   setRememberReaderSidebarScroll(enabled: boolean): void;
   setShowWorkProcess(visible: boolean): void;
   detachRuntimeViews(): void;

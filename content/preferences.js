@@ -146,6 +146,10 @@
       ["zh-CN", "简体中文"],
     ]);
     language.value = api.language();
+    const chatFontSize = field(interfaceSettings, "chatFontSize", t("Chat font size", "聊天字体大小"), "",
+      Array.from({ length: 14 }, (_, index) => [String(index + 11), `${index + 11} px`]));
+    chatFontSize.value = String(api.readChatFontSize());
+    chatFontSize.addEventListener("change", () => api.saveChatFontSize(Number(chatFontSize.value)));
     for (const [key, labelID, label, description] of [
       ["rememberReaderSidebarScroll", "zotero-codex-remember-reader-sidebar-scroll", "Remember reader sidebar position",
         "Restore the right sidebar’s scroll position when you switch back or reopen an article."],

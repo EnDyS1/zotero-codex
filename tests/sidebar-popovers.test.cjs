@@ -7,7 +7,7 @@ global.ZoteroCodexModules = {
 require("../content/localization.js");
 require("../content/preferences.js");
 require("../content/sidebar.js");
-const { SidebarView } = global.ZoteroCodexModules.Sidebar;
+const { SidebarManager, SidebarView } = global.ZoteroCodexModules.Sidebar;
 
 function mountedView() {
   const listeners = new Map();
@@ -63,6 +63,7 @@ function mountedView() {
   const view = Object.assign(Object.create(SidebarView.prototype), {
     doc, body: doc.createElement(), manager: {
       getPreference() {},
+      getChatFontSize: SidebarManager.prototype.getChatFontSize,
       modelSettings: () => ({ read: () => "", catalog: () => [], save() {}, refresh: async () => [] }),
     },
     setStatus() {}, applyWorkProcessPreference() {}, renderContextAttachment() {},

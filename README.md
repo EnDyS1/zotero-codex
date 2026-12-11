@@ -9,9 +9,11 @@ Read papers with Codex beside you, right inside Zotero.
 ## Installation
 
 1. Install [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) and run `codex login`.
-2. Download the **.xpi** file from the [latest release](https://github.com/RTLiang/zotero-codex/releases/latest).
+2. Download the **.xpi** file from [this fork’s latest release](https://github.com/EnDyS1/zotero-codex/releases/latest).
 3. In Zotero 10, open **Tools → Plugins**, click the gear button, and choose **Install Plugin From File…**. Select the downloaded XPI.
 4. Restart Zotero, select a paper or open a PDF, then click the **Codex** icon in the right sidebar.
+
+Install this XPI once over an existing upstream or local build to switch automatic updates to this fork. Adjust the chat font in **Zotero Settings → Codex → Interface**, select reply text to quote it in a follow-up, or click a formula to copy its LaTeX source.
 
 If Codex is not found automatically, enter its absolute executable path under **Zotero Settings → Codex**.
 

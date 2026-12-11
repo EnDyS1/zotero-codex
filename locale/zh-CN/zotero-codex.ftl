@@ -292,3 +292,13 @@ zotero-codex-diagram-keyboard-hint = 方向键平移 · Shift + 方向键加大�
 
 zotero-codex-preparing-context = 正在准备上下文…
 zotero-codex-response-time = 完成于 { $time }
+
+zotero-codex-chat-font-size = 聊天字体大小
+
+zotero-codex-quote-selection = 引用选中内容
+
+zotero-codex-copy-formula =
+    .title = 复制公式
+    .aria-label = 复制公式：{ $latex }
+zotero-codex-formula-copied = 公式已复制
+zotero-codex-formula-copy-failed = 无法复制公式

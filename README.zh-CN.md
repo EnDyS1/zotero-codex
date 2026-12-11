@@ -9,9 +9,11 @@
 ## 安装
 
 1. 安装 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli)，运行 `codex login` 登录。
-2. 从[最新 Release](https://github.com/RTLiang/zotero-codex/releases/latest) 下载 **.xpi** 文件。
+2. 从[本 fork 的最新 Release](https://github.com/EnDyS1/zotero-codex/releases/latest) 下载 **.xpi** 文件。
 3. 在 Zotero 10 中打开 **工具 → 插件**，点击齿轮按钮，选择 **Install Plugin From File…（从文件安装插件）**，选中下载的 XPI。
 4. 重启 Zotero，选中文献或打开 PDF，点击右侧边栏的 **Codex** 图标。
+
+如果已装过原版或本地修改版，覆盖安装一次后，自动更新就会切换到本 fork。在 **Zotero 设置 → Codex → 界面** 可调整聊天字号。选中回复文字可引用追问，点击公式可复制其 LaTeX 源码。
 
 如果未自动找到 Codex，在 **Zotero 设置 → Codex** 中填写可执行文件的绝对路径。
 

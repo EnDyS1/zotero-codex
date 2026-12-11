@@ -19,3 +19,5 @@ pref("extensions.zotero.codexSidebar.proxyURL", "http://127.0.0.1:7890");
 pref("extensions.zotero.codexSidebar.proxyBypass", "localhost,127.0.0.1,::1");
 pref("extensions.zotero.codexSidebar.codexHome", "");
 pref("extensions.zotero.codexSidebar.workingDirectory", "");
+
+pref("extensions.zotero.codexSidebar.chatFontSize", 13);

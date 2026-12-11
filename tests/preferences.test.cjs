@@ -50,17 +50,25 @@ test("settings save follows background activity and recovers after requests end 
   vm.runInNewContext(fs.readFileSync(require.resolve("../content/localization.js"), "utf8"), context);
   vm.runInNewContext(fs.readFileSync(require.resolve("../content/preferences.js"), "utf8"), context);
   let busy = true;
+  let savedFontSize = 16;
   const toggles = new Map([["showWorkProcess", true]]);
   const api = {
     models: { read: () => "", catalog: () => [], save() {}, refresh: async () => [] },
     read: () => ({ proxyMode: "inherit" }), busy: () => busy,
     language: () => "auto", setLanguage() {},
+    readChatFontSize: () => savedFontSize,
+    saveChatFontSize: size => { savedFontSize = size; },
     readInterfaceToggle: key => toggles.get(key) ?? false,
     saveInterfaceToggle: (key, value) => toggles.set(key, value),
     subscribe(fn) { listener = fn; return () => { unsubscribed = true; }; },
     apply: async () => ({ authenticated: true }),
   };
   context.ZoteroCodexModules.Preferences.mount(root, api);
+  const chatFontSize = nodes.find(node => node.id === "codex-setting-chatFontSize");
+  assert.equal(chatFontSize.value, "16");
+  chatFontSize.value = "20";
+  chatFontSize.events.change();
+  assert.equal(savedFontSize, 20);
   const readerScroll = nodes.find(node => node.id === "codex-setting-rememberReaderSidebarScroll");
   const workProcess = nodes.find(node => node.id === "codex-setting-showWorkProcess");
   assert.equal(readerScroll.checked, false);
