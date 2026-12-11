@@ -1,5 +1,7 @@
 # Codex for Zotero
 
+The fork release includes chat font sizing under the Codex sidebar’s **Settings → Interface**. To switch the update feed from upstream, install the fork XPI once over the existing plugin.
+
 English · [简体中文](README.zh-CN.md)
 
 Read papers with Codex beside you, right inside Zotero.
@@ -9,7 +11,7 @@ Read papers with Codex beside you, right inside Zotero.
 ## Installation
 
 1. Install [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) and run `codex login`.
-2. Download the **.xpi** file from the [latest release](https://github.com/RTLiang/zotero-codex/releases/latest).
+2. Download the **.xpi** file from the [latest release](https://github.com/EnDyS1/zotero-codex/releases/latest).
 3. In Zotero 10, open **Tools → Plugins**, click the gear button, and choose **Install Plugin From File…**. Select the downloaded XPI.
 4. Restart Zotero, select a paper or open a PDF, then click the **Codex** icon in the right sidebar.
 

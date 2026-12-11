@@ -191,7 +191,8 @@
       }
 
       if (isBareLatexLine(line)) {
-        blocks.push({ type: "math", text: normalizeLatex(line.trim()), inferred: true });
+        const latex = line.trim();
+        blocks.push({ type: "math", text: normalizeLatex(latex), latex, inferred: true });
         index++;
         continue;
       }
@@ -834,11 +835,34 @@
     return createMathML(doc, "mtext", "");
   }
 
-  function createRenderedMath(doc, latex, display = false) {
+  function enableFormulaCopy(doc, target, latex, copyFormula) {
+    target.classList.add("zcs-copyable-math");
+    target.tabIndex = 0;
+    target.setAttribute("role", "button");
+    target.setAttribute("aria-label", `Copy formula: ${latex}`);
+    target.title = "Copy formula";
+    modules.Localization?.setAttributes(target, "zotero-codex-copy-formula", { latex });
+    target.addEventListener("click", () => {
+      const selection = doc.getSelection?.();
+      if (selection && !selection.isCollapsed && selection.containsNode(target, true)) return;
+      void copyFormula(latex);
+    });
+    target.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      if (!event.repeat) void copyFormula(latex);
+    });
+  }
+
+  function createRenderedMath(doc, latex, { display = false, copyFormula, source = latex } = {}) {
     const wrapper = create(doc, display ? "div" : "span", display ? "zcs-display-math" : "zcs-inline-math");
+    // Keep the hit target of a centered display formula within the formula itself.
+    const target = display && copyFormula && source ? create(doc, "span") : wrapper;
+    if (target !== wrapper) wrapper.append(target);
+    if (copyFormula && source) enableFormulaCopy(doc, target, source, copyFormula);
     if (typeof global.katex?.renderToString === "function") {
       try {
-        wrapper.innerHTML = global.katex.renderToString(String(latex), {
+        target.innerHTML = global.katex.renderToString(String(latex), {
           displayMode: display,
           output: "htmlAndMathml",
           throwOnError: false,
@@ -857,7 +881,7 @@
     math.setAttribute("display", display ? "block" : "inline");
     math.setAttribute("aria-label", latexToText(latex));
     math.append(renderMathNode(doc, parseLatex(latex)));
-    wrapper.append(math);
+    target.append(math);
     return wrapper;
   }
 
@@ -868,7 +892,9 @@
       }
       else if (token.type === "break") parent.append(doc.createElement("br"));
       else if (token.type === "code") parent.append(create(doc, "code", "zcs-inline-code", token.text));
-      else if (token.type === "math") parent.append(createRenderedMath(doc, token.latex || token.text));
+      else if (token.type === "math") {
+        parent.append(createRenderedMath(doc, token.latex || token.text, { copyFormula: options.copyFormula }));
+      }
       else if (["strong", "em", "del"].includes(token.type)) {
         const node = create(doc, token.type);
         appendInlineTokens(doc, node, token.children, options);
@@ -894,7 +920,7 @@
             return options.openPdfReference?.(paperLink.reference);
           });
           appendInlineTokens(doc, link, token.children,
-            { ...options, openPdfReference: null, resolveLink: null });
+            { ...options, openPdfReference: null, resolveLink: null, copyFormula: null });
           parent.append(link);
           continue;
         }
@@ -906,7 +932,7 @@
           return options.openTarget?.(target, label);
         });
         appendInlineTokens(doc, link, token.children,
-          { ...options, openPdfReference: null, resolveLink: null });
+          { ...options, openPdfReference: null, resolveLink: null, copyFormula: null });
         parent.append(link);
       }
     }
@@ -950,7 +976,9 @@
         parent.append(wrapper);
       }
       else if (block.type === "math") {
-        parent.append(createRenderedMath(doc, block.text, true));
+        parent.append(createRenderedMath(doc, block.text, {
+          display: true, copyFormula: options.copyFormula, source: block.latex ?? block.text,
+        }));
       }
       else if (block.type === "list") {
         const list = create(doc, block.ordered ? "ol" : "ul", "zcs-markdown-list");

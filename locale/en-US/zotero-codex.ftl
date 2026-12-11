@@ -292,3 +292,13 @@ zotero-codex-diagram-keyboard-hint = Arrow keys to pan · Shift + arrow keys for
 
 zotero-codex-preparing-context = Preparing context…
 zotero-codex-response-time = Completed at { $time }
+
+zotero-codex-chat-font-size = Chat font size
+
+zotero-codex-quote-selection = Quote selected text
+
+zotero-codex-copy-formula =
+    .title = Copy formula
+    .aria-label = Copy formula: { $latex }
+zotero-codex-formula-copied = Formula copied
+zotero-codex-formula-copy-failed = Could not copy formula

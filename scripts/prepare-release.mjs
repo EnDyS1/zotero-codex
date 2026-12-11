@@ -21,13 +21,18 @@ const packageJSON = JSON.parse(readFileSync(resolve(projectRoot, "package.json")
 if (manifest.version !== version || packageJSON.version !== version) {
   throw new Error("Tag, manifest.json, and package.json versions must match");
 }
+const zotero = manifest.applications.zotero;
+const expectedFeed = `https://raw.githubusercontent.com/${repository}/main/updates.json`;
+if (zotero.update_url !== expectedFeed) {
+  throw new Error(`The plug-in update URL must point to this release repository: ${expectedFeed}`);
+}
 
 const xpi = readFileSync(resolve(projectRoot, xpiPath));
 const digest = createHash("sha256").update(xpi).digest("hex");
 const updatesPath = resolve(projectRoot, "updates.json");
 const updates = JSON.parse(readFileSync(updatesPath, "utf8"));
-const entries = updates.addons?.[manifest.applications.zotero.id]?.updates;
-if (!Array.isArray(entries) || !entries.length) {
+const entries = updates.addons?.[zotero.id]?.updates;
+if (!Array.isArray(entries)) {
   throw new Error("updates.json does not contain the Zotero add-on entry");
 }
 
@@ -36,6 +41,12 @@ entries[0] = {
   version,
   update_link: `https://github.com/${repository}/releases/download/${tag}/zotero-codex-sidebar-${version}.xpi`,
   update_hash: `sha256:${digest}`,
+  applications: {
+    zotero: {
+      strict_min_version: zotero.strict_min_version,
+      strict_max_version: zotero.strict_max_version,
+    },
+  },
 };
 writeFileSync(updatesPath, `${JSON.stringify(updates, null, 2)}\n`);
 

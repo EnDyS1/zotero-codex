@@ -230,6 +230,57 @@ test("renders inline and display LaTeX with real KaTeX while preserving surround
   }
 });
 
+test("copies the source of the activated formula on click or keyboard without intercepting text selection", t => {
+  const previousKaTeX = global.katex;
+  global.katex = KaTeX;
+  t.after(() => { global.katex = previousKaTeX; });
+
+  function element(tag) {
+    return {
+      tag, className: "", children: [], attributes: {}, listeners: {},
+      classList: { add() {} },
+      append(...children) { this.children.push(...children); },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      addEventListener(name, listener) { this.listeners[name] = listener; },
+    };
+  }
+  let selection = null;
+  const doc = {
+    createElement: element,
+    createTextNode: text => ({ text }),
+    getSelection: () => selection,
+  };
+  const inline = String.raw`\frac{a}{b}`;
+  const display = [String.raw`\begin{aligned}`, String.raw`a&=b+c\\`, String.raw`d&=e`, String.raw`\end{aligned}`].join("\n");
+  const inferred = String.raw`x=\mathcalF_{p}`;
+  const source = `Compare $${inline}$ here.\n\n$$\n${display}\n$$\n\n${inferred}`;
+  const root = element("main");
+  const copied = [];
+  Markdown.appendMarkdown(doc, root, source, { copyFormula: latex => copied.push(latex) });
+  const [paragraph, displayBlock, inferredBlock] = root.children;
+  const inlineFormula = paragraph.children.find(node => node.className === "zcs-inline-math");
+  const [displayFormula] = displayBlock.children;
+  const [inferredFormula] = inferredBlock.children;
+  assert.equal(displayBlock.listeners.click, undefined);
+  for (const formula of [inlineFormula, displayFormula, inferredFormula]) {
+    assert.match(formula.innerHTML, /class="katex"/u);
+    assert.equal(formula.tabIndex, 0);
+  }
+
+  inlineFormula.listeners.click();
+  displayFormula.listeners.click();
+  let prevented = false;
+  inferredFormula.listeners.keydown({ key: "Enter", preventDefault() { prevented = true; } });
+  assert.ok(prevented);
+  selection = { isCollapsed: false, containsNode: node => node === inlineFormula };
+  inlineFormula.listeners.click();
+  assert.deepEqual(copied, [inline, display, inferred]);
+
+  const plain = element("main");
+  Markdown.appendMarkdown(doc, plain, `Compare $${inline}$ here.`);
+  assert.ok(plain.children[0].children.every(node => !node.listeners?.click));
+});
+
 test("keeps delimited inline math inside paragraphs, lists, headings and quotations", () => {
   const formulas = [String.raw`$r_i=\frac{x_i^2}{\sqrt{m}}$`, String.raw`\(r_i=\frac{x_i^2}{\sqrt{m}}\)`];
   for (const formula of formulas) {

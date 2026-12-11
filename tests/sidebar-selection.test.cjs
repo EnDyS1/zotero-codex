@@ -1168,3 +1168,21 @@ test("scoped current-page arithmetic and dates do not become section ranges", as
   await f.evidence("解释第2.1到2.3节");
   assert.equal(f.fullCalls, 2);
 });
+
+
+test("quoted reply and follow-up are sent together in the next turn", async () => {
+  const view = titleSendView();
+  const article = {};
+  view.elements.input.value = "";
+  view.elements.input.focus = () => {};
+  view.elements.input.setSelectionRange = () => {};
+  view.elements.quoteSelectionButton = { hidden: false };
+  view.elements.transcript = { contains: node => node === article };
+  view.replySelection = { text: "Synthetic answer\nSecond line", content: { isConnected: true }, article, threadID: view.threadID, contextEpoch: view.contextEpoch };
+  SidebarView.prototype.quoteReplySelection.call(view);
+  view.elements.input.value += "What does this mean?";
+  let sent;
+  view.client.startTurn = async args => { sent = args; return { id: "fixture-turn" }; };
+  await SidebarView.prototype.send.call(view);
+  assert.equal(sent.text, "> Synthetic answer\n> Second line\n\nWhat does this mean?");
+});
