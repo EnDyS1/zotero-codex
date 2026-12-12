@@ -13,7 +13,7 @@
 3. 在 Zotero 10 中打开 **工具 → 插件**，点击齿轮按钮，选择 **Install Plugin From File…（从文件安装插件）**，选中下载的 XPI。
 4. 重启 Zotero，选中文献或打开 PDF，点击右侧边栏的 **Codex** 图标。
 
-如果已装过原版或本地修改版，覆盖安装一次后，自动更新就会切换到本 fork。[v2026.345.2](https://github.com/EnDyS1/zotero-codex/releases/tag/v2026.345.2) 的聊天字号入口在 **Codex 侧栏 → 设置 → 界面**。选中回复文字可引用追问，点击公式可复制其 LaTeX 源码。
+如果已装过原版或本地修改版，覆盖安装一次后，自动更新就会切换到本 fork。[v2026.346.1](https://github.com/EnDyS1/zotero-codex/releases/tag/v2026.346.1) 的聊天字号入口在 **Codex 侧栏 → 设置 → 界面**。选中回复文字可引用追问，点击公式可复制其 LaTeX 源码。
 
 如果未自动找到 Codex，在 **Zotero 设置 → Codex** 中填写可执行文件的绝对路径。
 
