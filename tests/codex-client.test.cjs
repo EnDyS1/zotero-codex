@@ -404,6 +404,59 @@ test("resolves Windows npm shims to native binaries and preserves semicolon PATH
   finally { Object.assign(global, previous); }
 });
 
+test("Windows auto-detect follows the versioned desktop runtime and respects a configured executable", async t => {
+  const previous = { Zotero: global.Zotero, Services: global.Services, IOUtils: global.IOUtils };
+  t.after(() => Object.assign(global, previous));
+  const local = "C:\\Users\\Fixture User\\AppData\\Local";
+  const root = `${local}\\OpenAI\\Codex\\bin`;
+  const older = `${root}\\ffffffffffff`;
+  const newer = `${root}\\111111111111`;
+  const legacy = `${local}\\Programs\\OpenAI\\Codex\\bin\\codex.exe`;
+  const modified = new Map([[`${older}\\codex.exe`, 10], [`${newer}\\codex.exe`, 20], [legacy, 5]]);
+  global.Zotero = { isWin: true };
+  global.Services = { env: { get: name => name === "LOCALAPPDATA" ? local : "" } };
+  global.IOUtils = {
+    getChildren: async () => [older, `${root}\\aaaaaaaaaaaa`, newer],
+    exists: async path => modified.has(path),
+    stat: async path => {
+      if (!modified.has(path)) throw new Error("Missing executable");
+      return { type: "regular", lastModified: modified.get(path) };
+    },
+  };
+  const { resolveCodexPath } = global.ZoteroCodexModules.CodexClient;
+  assert.equal(await resolveCodexPath(), `${newer}\\codex.exe`);
+  assert.equal(await resolveCodexPath(legacy), legacy);
+  modified.delete(`${newer}\\codex.exe`);
+  modified.delete(`${older}\\codex.exe`);
+  assert.equal(await resolveCodexPath(), legacy);
+});
+
+test("model refresh picks up a new executable when idle without interrupting an active turn", async t => {
+  const previous = { Zotero: global.Zotero, Services: global.Services, IOUtils: global.IOUtils };
+  t.after(() => Object.assign(global, previous));
+  const newer = '/fixture/codex-next';
+  global.Zotero = { isLinux: true };
+  global.Services = { env: { get: () => '' } };
+  global.IOUtils = { exists: async path => path === newer };
+  const client = new CodexAppServerClient({ getPreference: key => key === 'codexPath' ? newer : '' });
+  let killed = 0;
+  client.process = { kill() { killed++; } };
+  client.binaryPath = '/fixture/codex-old';
+  client._connect = async function () {
+    this.binaryPath = newer;
+    this.process = {};
+    return this;
+  };
+  client.request = async () => ({ data: [{ model: client.binaryPath === newer ? 'sample-new' : 'sample-old' }] });
+  const events = [];
+  client.subscribe(event => events.push(event.type));
+  assert.equal((await client.listModels(() => false))[0].model, 'sample-old');
+  assert.equal(killed, 0);
+  assert.equal((await client.listModels(() => true))[0].model, 'sample-new');
+  assert.equal(killed, 1);
+  assert.deepEqual(events, []);
+});
+
 test("forks before the edited turn without changing the source task", async () => {
   const client = new CodexAppServerClient();
   client.connect = async () => client;

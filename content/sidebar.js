@@ -1726,6 +1726,7 @@
       if (willOpen && name === "model") {
         this.renderModelControls();
         this.elements.modelChoice.focus();
+        void this.manager.refreshModelCatalog?.().catch(error => this.manager.log?.("Could not refresh models", error));
       }
       if (willOpen && name === "permissions") {
         this.applyPermissions();
@@ -4913,7 +4914,16 @@
       if (this.reconfiguring) throw new Error("Wait for reconnection to finish before refreshing models.");
       if (this.modelCatalogRequest) return this.modelCatalogRequest;
       this.modelCatalogRequest = (async () => {
-        const models = await this.client.listModels();
+        const models = await this.client.listModels(() => !this.shuttingDown && !this.reconfiguring &&
+          !this.runningTurns.size && !this.preparations.size);
+        if (this.shuttingDown || this.reconfiguring) return this.modelCatalog;
+        const unchanged = JSON.stringify(models) === JSON.stringify(this.modelCatalog);
+        if (unchanged) {
+          for (const view of this.views.values()) {
+            if (view.models !== this.modelCatalog) view.setModels(this.modelCatalog);
+          }
+          return this.modelCatalog;
+        }
         this.modelCatalog = models;
         const saved = String(this.getPreference("model") || "");
         if (saved && !models.some(model => model.model === saved || model.id === saved)) {

@@ -1,6 +1,6 @@
 interface IOUtilsHost {
   makeDirectory(path: string, options?: { createAncestors?: boolean; permissions?: number }): Promise<void>;
-  stat(path: string): Promise<{ type: string }>;
+  stat(path: string): Promise<{ type: string; lastModified?: number }>;
   copy(source: string, target: string, options?: { noOverwrite?: boolean }): Promise<void>;
   setPermissions(path: string, permissions: number): Promise<void>;
   readJSON(path: string): Promise<unknown>;

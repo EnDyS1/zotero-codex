@@ -180,6 +180,31 @@ interface TurnRequest {
     return error;
   }
 
+  async function executableModified(path: string): Promise<number | null> {
+    try {
+      const stat = await global.IOUtils.stat(path);
+      return stat.type === "regular" ? stat.lastModified ?? 0 : null;
+    }
+    catch (_error) { return null; }
+  }
+
+  async function findWindowsDesktopCodex(): Promise<string> {
+    const localAppData = environmentValue("LOCALAPPDATA");
+    if (!localAppData || !global.IOUtils?.getChildren) return "";
+    // Codex Desktop installs each runtime in its own build directory. The
+    // older unversioned executable may still exist after a desktop update.
+    const bin = `${localAppData}\\OpenAI\\Codex\\bin`;
+    let builds: string[];
+    try { builds = await global.IOUtils.getChildren(bin); }
+    catch (_error) { return ""; }
+    const binaries = await Promise.all(builds.filter(path => /[\\/][a-f\d]{12,64}$/iu.test(path)).map(async (path) => {
+      const executable = `${path}\\codex.exe`;
+      const modified = await executableModified(executable);
+      return modified === null ? null : { executable, modified };
+    }));
+    return binaries.filter(binary => binary !== null).sort((a, b) => b.modified - a.modified)[0]?.executable || "";
+  }
+
   async function resolveCodexPath(configuredPath = ""): Promise<string> {
     const normalized = String(configuredPath || "").trim().replace(/^(['"])(.*)\1$/u, "$2");
     if (normalized) {
@@ -216,6 +241,7 @@ interface TurnRequest {
         : global.Zotero?.isWin
           ? unique([
               environmentValue("CODEX_INSTALL_DIR") && `${environmentValue("CODEX_INSTALL_DIR")}\\codex.exe`,
+              await findWindowsDesktopCodex(),
               environmentValue("LOCALAPPDATA") && `${environmentValue("LOCALAPPDATA")}\\Programs\\OpenAI\\Codex\\bin\\codex.exe`,
               environmentValue("NPM_CONFIG_PREFIX") && `${environmentValue("NPM_CONFIG_PREFIX")}\\codex.cmd`,
               environmentValue("APPDATA") && `${environmentValue("APPDATA")}\\npm\\codex.cmd`,
@@ -273,6 +299,7 @@ interface TurnRequest {
     stdoutBuffer: string;
     stderrTail: string;
     binaryPath: string;
+    private binaryModified: number | null = null;
     account: unknown;
 
     constructor({ getPreference, log }: CodexClientOptions = {}) {
@@ -338,6 +365,7 @@ interface TurnRequest {
       this.account = null;
       const configuredPath = this.getPreference("codexPath");
       this.binaryPath = await resolveCodexPath(configuredPath);
+      this.binaryModified = await executableModified(this.binaryPath);
       const Subprocess = await this.loadSubprocessModule();
       const path = processPath(this.binaryPath);
       const settings = modules.RuntimeSettings?.read(this.getPreference);
@@ -613,7 +641,22 @@ interface TurnRequest {
       this.loadedThreads.delete(threadID);
     }
 
-    async listModels(): Promise<NormalizedModel[]> {
+    private async refreshModelRuntime(canReconnect: () => boolean): Promise<void> {
+      const process = this.process;
+      if (!process || this.connecting || !canReconnect()) return;
+      const currentPath = await resolveCodexPath(this.getPreference("codexPath")).catch(() => "");
+      if (!currentPath) return;
+      if (currentPath === this.binaryPath) {
+        const modified = await executableModified(currentPath);
+        if (modified === null || this.binaryModified === null || modified === this.binaryModified) return;
+      }
+      if (process !== this.process || this.connecting ||
+          this.pending.size || this.loadingThreads.size || this.sendingThreads.size || !canReconnect()) return;
+      await this.disconnect({ notify: false });
+    }
+
+    async listModels(canReconnect?: () => boolean): Promise<NormalizedModel[]> {
+      if (canReconnect) await this.refreshModelRuntime(canReconnect);
       await this.connect();
       const data: unknown[] = [];
       let cursor: unknown = null;
@@ -968,7 +1011,7 @@ interface TurnRequest {
       return this.connect();
     }
 
-    _fail(error: unknown): void {
+    _fail(error: unknown, notify = true): void {
       for (const pending of this.pending.values()) {
         global.clearTimeout(pending.timer);
         pending.reject(error);
@@ -977,10 +1020,10 @@ interface TurnRequest {
       this.loadedThreads.clear();
       this.loadingThreads.clear();
       this.process = null;
-      this.emit({ type: "disconnected", error });
+      if (notify) this.emit({ type: "disconnected", error });
     }
 
-    async disconnect(): Promise<void> {
+    async disconnect({ notify = true } = {}): Promise<void> {
       this.closed = true;
       const process = this.process;
       this.process = null;
@@ -989,7 +1032,7 @@ interface TurnRequest {
         "zotero-codex-error-disconnected",
         null,
         "Codex App Server disconnected",
-      ));
+      ), notify);
       if (!process) return;
       try {
         process.kill();

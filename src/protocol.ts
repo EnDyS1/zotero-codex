@@ -249,7 +249,7 @@ interface ProtocolModule {
   function normalizeModelList(result: { data?: unknown } | null | undefined): NormalizedModel[] {
     const data = Array.isArray(result?.data) ? result.data : [];
     return data
-      .filter((entry) => typeof entry?.model === "string" && entry.model && !entry.isHidden)
+      .filter((entry) => typeof entry?.model === "string" && entry.model && !entry.hidden && !entry.isHidden)
       .map((entry) => {
         const supportedReasoningEfforts = ((Array.isArray(entry.supportedReasoningEfforts)
           ? entry.supportedReasoningEfforts

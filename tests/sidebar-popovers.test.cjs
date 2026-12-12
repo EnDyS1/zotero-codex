@@ -537,6 +537,25 @@ test("settings select only catalog models and keep the choice inside the plugin"
   assert.equal(preferences.get("model"), "");
 });
 
+test("opening the chat model menu loads newly available choices", async () => {
+  const first = { model: "sample-current", isDefault: true, supportedReasoningEfforts: [] };
+  const second = { model: "sample-new", supportedReasoningEfforts: [] };
+  let models = [first];
+  const manager = new global.ZoteroCodexModules.Sidebar.SidebarManager({
+    client: { listModels: async () => models }, getPreference: () => "", setPreference() {},
+  });
+  const view = mountedView();
+  view.manager = manager;
+  manager.views.set(1, view);
+  await manager.refreshModelCatalog();
+  models = [first, second];
+  view.togglePopover("model");
+  await manager.modelCatalogRequest;
+  assert.equal(view.elements.modelPopover.hidden, false);
+  assert.equal(view.selectedModel, first.model);
+  assert.deepEqual(view.models.map(model => model.model), [first.model, second.model]);
+});
+
 test("model refresh falls back when a saved model disappears and preserves the catalog on failure", async () => {
   const models = [
     { model: "sample-other", supportedReasoningEfforts: [] },
