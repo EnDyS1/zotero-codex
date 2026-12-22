@@ -1303,7 +1303,7 @@ width: fit-content;
   border-radius: 4px;
   background: var(--zcs-soft);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .92em;
+  font-size: inherit;
 }
 
 .zcs-code-block {
@@ -1376,7 +1376,17 @@ width: fit-content;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.45;
+}
+
+.zcs-code-block pre,
+.zcs-code-block pre code {
+  font-size: inherit;
+}
+
+.zcs-request-description {
+  font-size: 11px;
 }
 
 .zcs-link {
