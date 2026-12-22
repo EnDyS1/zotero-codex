@@ -5,6 +5,7 @@ interface IOUtilsHost {
   setPermissions(path: string, permissions: number): Promise<void>;
   readJSON(path: string): Promise<unknown>;
   writeJSON(path: string, value: unknown, options?: { tmpPath?: string; mode?: "overwrite"; flush?: boolean }): Promise<void>;
+  writeUTF8(path: string, value: string, options?: { tmpPath?: string; flush?: boolean }): Promise<void>;
   exists?(path: string): Promise<boolean>;
   getChildren?(directory: string): Promise<string[]>;
 }

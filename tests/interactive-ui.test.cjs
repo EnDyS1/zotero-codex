@@ -71,6 +71,28 @@ test("tool acceptance and explicit failures agree with document validation", () 
   }
 });
 
+test("successful tool calls return a preview link to an isolated local document", async () => {
+  const files = new Map();
+  const { InteractiveUI } = loadModules({
+    async makeDirectory() {},
+    async writeUTF8(path, html) { files.set(path, html); },
+  });
+  const params = { tool: "render_interactive_ui", threadId: "fixture-chat", callId: "fixture-call",
+    arguments: { title: 'Slider "example"', html: '<input type="range"><script>void zoteroUI.ready;</script>' } };
+  const result = await InteractiveUI.respondWithPreview(params, "/fixture path");
+  const [filename, html] = [...files][0];
+  assert.equal(filename, path.join("/fixture path", "interactive-previews", "fixture-chat", "fixture-call.html"));
+  const preview = JSON.parse(result.contentItems[0].text);
+  assert.equal(preview.previewMarkdown, `[Open interactive chart](<${filename.replace(/\\/gu, "/")}>)`);
+  assert.match(html, /sandbox="allow-scripts"/u);
+  assert.match(html, /frame-src 'none'/u);
+  assert.match(html, /&lt;input type=&quot;range&quot;&gt;/u);
+  assert.doesNotMatch(html, /<script>|allow-same-origin/u);
+  const invalid = await InteractiveUI.respondWithPreview({ ...params, callId: "../other" }, "/fixture path");
+  assert.equal(JSON.parse(invalid.contentItems[0].text).previewMarkdown, undefined);
+  assert.equal(files.size, 1);
+});
+
 test("restores only successful completed tool documents as visible transcript entries", () => {
   const entries = Protocol.flattenTurns([{
     id: "turn-demo",

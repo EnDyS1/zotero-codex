@@ -634,6 +634,7 @@ test("registers the UI tool on new chats and centrally answers tool calls once f
     threadId: "ui-chat", callId: "ui-call", tool: "render_interactive_ui",
     arguments: { title: "Slider", html: '<input type="range">' },
   } });
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(written.length, 1);
   assert.equal(written[0].id, 101);
   assert.equal(written[0].result.success, true);
@@ -644,6 +645,7 @@ test("registers the UI tool on new chats and centrally answers tool calls once f
     [103, { tool: "unsupported_tool", arguments: {} }],
   ]) {
     client._handleMessage({ id, method: "item/tool/call", params });
+    await new Promise(resolve => setImmediate(resolve));
     const response = written.at(-1);
     assert.equal(response.id, id);
     assert.equal(response.result.success, false);

@@ -291,7 +291,7 @@
       return;
     }
     const path = value.replace(/^file:\/\//iu, "");
-    if (!path.startsWith("/")) return;
+    if (!path.startsWith("/") && !/^[a-z]:[\\/].*[\\/]interactive-previews[\\/][\w-]+[\\/][\w-]+\.html$/iu.test(path)) return;
     if (typeof global.Zotero.launchFile === "function") {
       global.Zotero.launchFile(path);
       return;
@@ -3777,20 +3777,38 @@
         article.dataset.interactiveId = entry.id;
         article.append(create(this.doc, "h3", "zcs-interactive-title", entry.document.title));
         const body = create(this.doc, "div", "zcs-interactive-body");
-        const status = create(this.doc, "div", "zcs-interactive-status");
-        article.append(body, status);
+        const status = createL10n(this.doc, "div", "zcs-interactive-status",
+          "zotero-codex-ui-loading", "Loading interactive chart…");
+        status.setAttribute("role", "status");
+        const preview = createL10n(this.doc, "button", "zcs-message-action zcs-interactive-open",
+          "zotero-codex-ui-open", "Open interactive chart");
+        preview.type = "button";
+        const showError = () => setLocalizedText(status, "zotero-codex-ui-error",
+          "This interactive view could not load or save its state. Open the chart separately to continue.");
+        preview.addEventListener("click", async () => {
+          preview.disabled = true;
+          try {
+            const path = await this.client.writeInteractivePreview(threadID, entry.id, entry.document);
+            await openMarkdownTarget(path);
+          } catch (_) { showError(); }
+          finally { preview.disabled = false; }
+        });
+        article.append(status, preview, body);
         transcript.append(article);
         try {
           this.interactiveViews ||= [];
           const view = modules.InteractiveFrame.mount(body, {
             document: entry.document, threadID, itemID: entry.id,
             store: this.client.interactiveUIStore(),
-            onError: () => setLocalizedText(status, "zotero-codex-ui-error", "This interactive view could not load or save its state."),
+            onError: showError,
+            onReady: () => {
+              if (status.getAttribute("data-zcs-l10n-id") === "zotero-codex-ui-loading") setPlainText(status, "");
+            },
           });
           this.interactiveViews.push(view);
 
         } catch (_) {
-          setLocalizedText(status, "zotero-codex-ui-error", "This interactive view could not load or save its state.");
+          showError();
         }
         return article;
       }

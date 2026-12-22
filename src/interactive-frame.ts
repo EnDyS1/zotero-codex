@@ -20,14 +20,13 @@ interface InteractiveFrameModule {
     itemID: string;
     store: InteractiveUIStore;
     onError(error: unknown): void;
+    onReady?(): void;
   }): { dispose(): void; context(): Promise<{ id: string; title: string; state: InteractiveUIJSONValue }> };
 }
 
 (function (global) {
   "use strict";
   const modules = global.ZoteroCodexModules = global.ZoteroCodexModules || {};
-  const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-
   function mount(container: HTMLElement, options: Parameters<InteractiveFrameModule["mount"]>[1]) {
     const doc = container.ownerDocument;
     const win = doc.defaultView;
@@ -38,13 +37,22 @@ interface InteractiveFrameModule {
     frame.setAttribute("type", "content");
     frame.setAttribute("referrerpolicy", "no-referrer");
     frame.title = options.document.title;
-    const nonce = global.crypto.randomUUID();
+    const nonce = win.crypto.randomUUID();
     const ports = new win.MessageChannel();
     let disposed = false;
     let current: InteractiveUIState = { revision: 0, value: null };
     let ready = false;
+    let failed = false;
     let connected = false;
     frame.dataset.bridge = "waiting";
+    const timeout = win.setTimeout(() => {
+      if (disposed || ready) return;
+      failed = true;
+      frame.hidden = true;
+      frame.dataset.bridge = "error";
+      win.removeEventListener("message", connect);
+      options.onError(new Error("Interactive view did not initialize."));
+    }, 6000);
     let writing = false;
     let writeTask: Promise<void> | null = null;
     let appliedVersion = 0;
@@ -59,7 +67,7 @@ interface InteractiveFrameModule {
         if (disposed) return;
         try {
           const channel = subject.QueryInterface(global.Ci.nsIHttpChannel);
-          const id = frame.browsingContext?.id;
+          const id = frame?.browsingContext?.id;
           let context = channel.loadInfo.frameBrowsingContext || channel.loadInfo.browsingContext;
           while (id && context) {
             if (context.id === id) {
@@ -94,17 +102,26 @@ interface InteractiveFrameModule {
       } finally { writing = false; }
     }
     const receive = (event: MessageEvent<unknown>) => {
-      if (disposed) return;
+      if (disposed || failed) return;
       const data = event.data;
       if (!data || typeof data !== "object" || !("channel" in data) || data.channel !== nonce || !("type" in data)) return;
-      if (data.type === "ready") {
-        frame.dataset.bridge = "ready";
+      if (data.type === "ready" && !ready) {
         void options.store.read(options.threadID, options.itemID).then(state => {
-          if (disposed) return;
+          if (disposed || failed) return;
           if (state.revision >= current.revision) current = state;
+        }).catch(error => {
+          if (!disposed) options.onError(error);
+        }).finally(() => {
+          if (disposed) return;
+          win.clearTimeout(timeout);
+          frame.hidden = false;
+          frame.dataset.bridge = "ready";
           ready = true;
           post();
-        }).catch(options.onError);
+          options.onReady?.();
+        });
+      } else if (data.type === "error") {
+        options.onError(new Error("Interactive view script failed."));
       } else if (ready && (data.type === "state" || data.type === "snapshot") && "value" in data
         && "version" in data && typeof data.version === "number" && Number.isSafeInteger(data.version)) {
         pending = { value: data.value, version: data.version };
@@ -119,27 +136,30 @@ interface InteractiveFrameModule {
       }
     };
     ports.port1.onmessage = receive;
-    frame.addEventListener("load", () => {
-      frame.dataset.bridge = "loaded";
-      if (!disposed && !connected && frame.contentDocument?.URL === "about:srcdoc") {
-        connected = true;
-        frame.dataset.bridge = "connecting";
-        frame.contentWindow?.postMessage({ channel: nonce, type: "connect" }, "*", [ports.port2]);
-      }
-    }, true);
+    const connect = (event: MessageEvent) => {
+      if (disposed || failed || connected || event.source !== frame.contentWindow || event.origin !== "null" ||
+          event.data?.channel !== nonce || event.data?.type !== "hello") return;
+      connected = true;
+      win.removeEventListener("message", connect);
+      frame.dataset.bridge = "connecting";
+      frame.contentWindow?.postMessage({ channel: nonce, type: "connect" }, "*", [ports.port2]);
+    };
     // This script precedes all generated code. State crosses only the message bridge.
     const bridge = `(() => {
       const channel = ${JSON.stringify(nonce)};
       document.documentElement.dataset.bridge = 'listening';
-      let state = null, initialized = false, resolve, port, version = 0;
+      let state = null, initialized = false, resolve, port, version = 0, failed = false;
       const ready = new Promise(r => resolve = r);
       const send = (type, extra = {}) => port?.postMessage({channel,type,...extra});
       Object.defineProperty(window, 'zoteroUI', {value: Object.freeze({
         ready, getState: () => state,
         setState: value => { if (!initialized) throw new Error('Await zoteroUI.ready first'); state = value; send('state', {value, version: ++version}); }
       })});
+      const reportError = () => { failed = true; send('error'); };
+      addEventListener('error', reportError);
+      addEventListener('unhandledrejection', reportError);
       addEventListener('message', e => {
-        if (port || e.data?.channel !== channel || e.data.type !== 'connect' || !e.ports[0]) return;
+        if (port || e.source !== parent || e.data?.channel !== channel || e.data.type !== 'connect' || !e.ports[0]) return;
         port = e.ports[0];
         document.documentElement.dataset.bridge = 'connected';
         port.onmessage = message => {
@@ -152,6 +172,7 @@ interface InteractiveFrameModule {
           else dispatchEvent(new CustomEvent('zotero-ui-state', {detail: state}));
         };
         send('ready');
+        if (failed) send('error');
         new ResizeObserver(() => {
           const body = document.body, style = getComputedStyle(body);
           const height = body.getBoundingClientRect().height
@@ -161,8 +182,10 @@ interface InteractiveFrameModule {
         document.addEventListener('click', e => { if(e.target.closest?.('a')) e.preventDefault(); });
         document.addEventListener('submit', e => e.preventDefault());
       });
+      parent.postMessage({channel, type:'hello'}, '*');
     })();`;
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>html{color-scheme:light dark;font:14px system-ui}body{margin:12px;overflow-wrap:anywhere}*{box-sizing:border-box}input,select,button{font:inherit;max-width:100%}canvas,svg,img{max-width:100%}</style><script>${bridge}</script></head><body>${options.document.html}</body></html>`;
+    win.addEventListener("message", connect);
+    frame.srcdoc = modules.InteractiveUI!.frameHTML(options.document, bridge);
     container.append(frame);
     return {
       async context() {
@@ -186,6 +209,8 @@ interface InteractiveFrameModule {
       dispose() {
         if (disposed) return;
         disposed = true;
+        win.clearTimeout(timeout);
+        win.removeEventListener("message", connect);
         for (const settle of snapshots.values()) settle(new Error("Interactive view closed."));
         snapshots.clear();
         unsubscribe();

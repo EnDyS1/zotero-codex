@@ -472,7 +472,13 @@ interface TurnRequest {
       }
       if (message?.id != null && message.method) {
         if (message.method === "item/tool/call") {
-          this.respond(message.id, InteractiveUI.respond(message.params));
+          const process = this.process;
+          let root = "";
+          try { root = this.storageRoot(); }
+          catch (_) { /* Preview storage may be unavailable. */ }
+          void InteractiveUI.respondWithPreview(message.params, root).then(result => {
+            if (process === this.process && process && !this.closed) this.respond(message.id, result);
+          }).catch(error => this.log("Could not respond to interactive UI tool", error));
           return;
         }
         this.emit({
@@ -550,6 +556,10 @@ interface TurnRequest {
         this.uiStores.set(root, store);
       }
       return store;
+    }
+
+    writeInteractivePreview(threadID: string, itemID: string, document: InteractiveUIDocument): Promise<string> {
+      return InteractiveUI.writePreview(this.storageRoot(), threadID, itemID, document);
     }
 
     private selectionWrites = new Map<string, Promise<void>>();
